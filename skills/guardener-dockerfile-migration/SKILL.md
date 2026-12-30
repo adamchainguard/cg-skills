@@ -154,13 +154,22 @@ If a base image is a deep stack with no one-line equivalent (ros,
 tensorflow, a vendor image), plan the stage with
 `references/complex-bases.md` before translating line by line.
 
+List what the running container needs from its image, per The shipped stage
+takes the non-dev image in `references/from-and-registry-rules.md`. The list
+decides whether the stage the Dockerfile ships can leave the `-dev` image.
+When it cannot, ask the user before building whether to ship that stage on
+`-dev`.
+
 ### 7. Migrate layer by layer, in order, per stage
 
 For each instruction, using `references/from-and-registry-rules.md`,
 `references/package-translation.md`, and
 `references/users-entrypoints-paths.md`:
 
-- **FROM**: pick the target image and tag per the registry rules. On the
+- **FROM**: pick the target image and tag per the registry rules. The stage
+  the Dockerfile ships takes the non-dev tag. When it has RUN lines, split
+  it into a `-dev` build stage and a non-dev stage, unless the running
+  container needs what only `-dev` has. On the
   public catalog, when the original pins a version whose major.minor does not
   match the purpose-built image's `latest`, ask the user to choose between
   purpose-built `latest` (accepting the version drift) and `wolfi-base` plus

@@ -248,7 +248,20 @@ resolved to — through
 manifest digest (`timeout -k 30 60 docker manifest inspect -v <ref>`) — and
 whether it was pinned (pinned: original was pinned, or the user opted in,
 with a reminder to keep the digest current with digestabot or Renovate;
-not pinned: original unpinned and no opt-in). A condensed real example:
+not pinned: original unpinned and no opt-in).
+
+When the stage the Dockerfile ships was split into a `-dev` build stage and a
+non-dev stage, Layer-by-Layer Changes records the split under the original
+FROM line. Warnings says what the shipped image lacks for debugging, from a
+check of that image. Without a shell, nobody can open a shell in the running
+container, and any probe or hook that calls a shell fails. Without a package
+manager, nobody can
+install a package in a running container. The `-dev` tag of the same image
+has both. When the shipped stage stays on `-dev`, the first line of Warnings
+names the tag, the line or file that needs it, and whether the user agreed
+or the run was unattended.
+
+A condensed real example:
 
 ```markdown
 # Migration Report: flask-app

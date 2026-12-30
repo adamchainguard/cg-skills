@@ -7,6 +7,7 @@
 - [Minimal runtime bases fall back to the public catalog](#minimal-runtime-bases-fall-back-to-the-public-catalog)
 - [Purpose-built image over base image](#purpose-built-image-over-base-image)
 - [Tag selection](#tag-selection)
+- [The shipped stage takes the non-dev image](#the-shipped-stage-takes-the-non-dev-image)
 - [Version pins on the public catalog](#version-pins-on-the-public-catalog)
 - [Digest rule](#digest-rule)
 - [chainguard-base vs wolfi-base](#chainguard-base-vs-wolfi-base)
@@ -211,10 +212,13 @@ pick:
 
 Add the `-dev` suffix when the stage runs shell commands — any `RUN` line
 needs a shell and usually a package manager, and non-dev Chainguard images
-are distroless (no shell, no apk). This applies even on an exact version
-match: `go:1.21-dev`, not `go:1.21`, for a build stage with RUN lines. Use
-the non-dev variant for final stages with no RUN lines; that is the CVE and
-size win the user is migrating for.
+are distroless (no apk, and most have no shell). This applies even on an
+exact version
+match: `go:1.21-dev`, not `go:1.21`, for a build stage with RUN lines. The
+stage the Dockerfile ships takes the non-dev variant, with or without RUN
+lines in the original (see
+[The shipped stage takes the non-dev image](#the-shipped-stage-takes-the-non-dev-image)).
+That is the CVE and size win the user is migrating for.
 
 The public `cgr.dev/chainguard` catalog serves only `latest` and
 `latest-dev` for most images; version-pinned tags live in customer
@@ -222,6 +226,92 @@ organizations. Check the tag list rather than assuming a version tag exists.
 
 `chainguard-base` and `wolfi-base` have no `-dev` variant — they already
 include apk and a shell. Use `latest`.
+
+## The shipped stage takes the non-dev image
+
+The stage a Dockerfile ships is its last stage, or the stage the captured
+`--target` names. In the migrated file that stage is on the non-dev variant
+of its purpose-built image by default, including when the original's stage
+has RUN lines. A `-dev` tag there ships a compiler, git and a package
+manager to production. `python:3.12` is about 100 MB and `python:3.12-dev`
+is about 970 MB. A user who migrates from `python:3.12-slim` or
+`node:22-alpine` shipped no toolchain before the migration.
+
+A stage on `chainguard-base` or `wolfi-base` has no `-dev` variant and stays
+as it is.
+
+### Split a shipped stage that has RUN lines
+
+1. Add a build stage on the `-dev` tag of the same image and version. Move
+   the original stage's RUN lines into it, with the COPY, ADD, ARG, ENV and
+   WORKDIR lines they depend on, in the original order.
+2. Run the moved lines as the user the original runs them as. That is root
+   unless a USER line precedes them in the original. The files they write
+   then keep the original's ownership. Docker's legacy builder creates a
+   WORKDIR directory as root whoever the stage user is, so a non-root
+   `RUN python -m venv venv` after `WORKDIR /app` fails there with
+   "Permission denied". End the build stage with the image's user, as the
+   stage-end invariant requires.
+3. Start the shipped stage FROM the non-dev tag. Copy each path the build
+   stage wrote with `COPY --from=<build stage>`, then carry the original's
+   metadata lines (ENV, WORKDIR, USER, EXPOSE, VOLUME, ENTRYPOINT, CMD,
+   HEALTHCHECK, LABEL, STOPSIGNAL) in the original order.
+
+Find the paths to copy with `scripts/compare-images.sh`, by comparing the
+original's image with the shipped stage. Copy or explain every path the
+original has that the shipped stage lacks. The per-layer checks run against
+the build stage, and the final gate runs against the shipped stage.
+
+A file capability set with `setcap` is an extended attribute of the file.
+After the copy, prove it with a test that depends on it. For a port below
+1024, start the container with
+`--sysctl net.ipv4.ip_unprivileged_port_start=1024`.
+
+When a copied file replaces one that a package in the non-dev image owns
+(the `node` binary after `setcap`), compare that package's version in both
+stages. Say in Warnings that the two tags must be pulled at the same
+revision, because the image's package database records the non-dev file.
+
+### Keep the stage whole when the running container needs more
+
+Before choosing the tag, read the original Dockerfile and the repository for
+what the running container needs, and check the non-dev image for each need.
+`timeout -k 30 60 docker run --rm --name migr-$RUN_ID-needs --entrypoint sh <non-dev image> -c 'command -v <tool>'`
+fails to start when the image has no shell and prints nothing when the tool
+is missing. Some non-dev images carry a shell (`node` has BusyBox `sh`) and
+most do not (`python`, `jre`). The needs to look for:
+
+- An ENTRYPOINT, CMD or HEALTHCHECK that names a shell script (read the
+  script's first line), or a shell-form line that uses a variable, a pipe or
+  `&&`. A plain shell-form line converts to exec form.
+- A start wrapper such as `su-exec`, `gosu`, `tini` or `dumb-init`.
+- Application code that starts a shell or a system tool at run time.
+- A Compose file, Kubernetes manifest or Helm chart in the repository that
+  runs a shell in the container: a `command` with `sh -c`, an exec probe, a
+  lifecycle hook.
+- An operating system package the stage installs that the running
+  application uses, such as a shared library or a command it calls. Files
+  copied by hand lose the package's dependencies and its entry in the
+  image's package database, so scanners no longer see it. A package that
+  only a later RUN line uses (a compiler, `libcap` for `setcap`) belongs in
+  the build stage.
+- Paths to copy that reach into system directories beyond a few named files.
+
+When the non-dev image lacks one of them, the stage cannot leave the `-dev`
+image in this migration. Ask the user before the first build of that stage,
+in one message. Name each line or file that needs the `-dev` image and what
+it needs, give the size of both tags, and ask whether to ship the stage on
+`-dev` for now.
+
+- Yes: do not split the stage. Keep it as one stage on the `-dev` tag, as
+  Tag selection gives it.
+- No: stop before the build. List the tools and packages the non-dev image
+  lacks, so the user can change how the application starts or add them to
+  the non-dev image with Custom Assembly.
+
+Running unattended, keep the stage on `-dev`. When the stage ships on `-dev`,
+the first line of the report's Warnings names the tag, the line or file that
+needs it, and the tools and packages that would let the stage leave it.
 
 ## Version pins on the public catalog
 
