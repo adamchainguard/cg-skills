@@ -95,9 +95,35 @@ deliberately agent-neutral — any agent running this skill finds the same
 answers there. Then ask the rest together, in one message:
 
 - **Organization**: resolve from `chainctl iam organizations list`. Exactly
-  one → use it and say so. Several → list them and ask. None → use
-  `cgr.dev/chainguard` (the public catalog) and say so.
-- **External mirror**: is there a pull-through mirror prefix to prefer?
+  one → use it and say so. Several → settle it from evidence before you
+  ask: first an organization that an image address in the repository
+  names, then the only organization whose catalog has the image the
+  original's last base image maps to (`chainctl images repos list --parent
+  <org> --repo <name>`). Say which evidence chose it. Ask "which
+  organization?" only when more than one is left, and with no user to ask
+  and no saved answer, stop the run and report the list. Never offer or
+  pick `cgr.dev/chainguard` as the default answer. None → say
+  so. The run then has no organization registry, and the free public
+  catalog at `cgr.dev/chainguard` is not the default. It needs the user's
+  yes (hard rule 9).
+- **External mirror**: does the company pull Chainguard images through its
+  own registry or artifact manager? Settle it from evidence, in the order
+  in Which registry does this machine pull through?
+  (`references/lookup-avenues.md`), and stop at the first step that
+  answers. Only step 3 asks the user. Never read or print a credential.
+  1. A client's settings declare a mirror for `cgr.dev`: builds under that
+     client are redirected, so keep `cgr.dev` names and say so.
+  2. A company registry provably serves the organization's images, found
+     through an image address in the repository or a registry the machine
+     is signed in to: use it, and say how you found it.
+  3. The original Dockerfile pulls its own base images from a company
+     registry: ask "Your Dockerfile pulls its base images from X. Do your
+     builds pull Chainguard images through it too? If so, paste the
+     address of one image as your builds pull it." Work the pattern out of
+     that address and check one image through it. With no user to ask,
+     keep `cgr.dev` names and make this the first line of the report's
+     Warnings.
+  4. None of these: the run has no mirror. Do not ask.
 - **FIPS**: are FIPS images required? (FIPS variants carry a `-fips`
   suffix, e.g. `python-fips`.)
 - **Probes**: run app startup and HTTP probes during validation? Binary and
@@ -166,17 +192,20 @@ For each instruction, using `references/from-and-registry-rules.md`,
 `references/package-translation.md`, and
 `references/users-entrypoints-paths.md`:
 
-- **FROM**: pick the target image and tag per the registry rules. The stage
+- **FROM**: pick the target image and tag per the registry rules, and take
+  it from the first source that has it: the mirror, then
+  `cgr.dev/<organization>`, then a free `cgr.dev/chainguard` image only
+  after you ask the user and the user says yes (hard rule 9). The stage
   the Dockerfile ships takes the non-dev tag. When it has RUN lines, split
   it into a `-dev` build stage and a non-dev stage, unless the running
   container needs what only `-dev` has. On the
   public catalog, when the original pins a version whose major.minor does not
   match the purpose-built image's `latest`, ask the user to choose between
   purpose-built `latest` (accepting the version drift) and `wolfi-base` plus
-  the versioned apk package (no drift); running unattended, take `wolfi-base`
-  plus the versioned apk package — a migration must not change the runtime
-  version without consent. Confirm the image exists and get its digest via
-  the avenues in `references/lookup-avenues.md` — a pinned original, or a
+  the versioned apk package (no drift) — a migration must not change the
+  runtime version without consent. Before you write the line, confirm the
+  reference exists in that source and get its digest via the no-pull
+  avenues in `references/lookup-avenues.md` — a pinned original, or a
   digest opt-in from the clarify step, means the FROM is pinned to that
   digest (hard rule 8), and the report records it either way; pull it
   (`timeout -k 30 600 docker pull <image>`) and record
@@ -191,8 +220,9 @@ For each instruction, using `references/from-and-registry-rules.md`,
   original sets ownership itself (Keep the original's UID and GID); remap
   postgres-family init-script paths. For a `COPY --from`, `RUN --mount`
   with a `from=` source, or ADD that names an external image, look up the
-  Chainguard image of the same name first (`chainctl images tags list
-  --public --repo NAME`, or the organization catalog) and migrate the
+  Chainguard image of the same name first, in the same source order (the
+  mirror, then the organization catalog, then `chainctl images tags list
+  --public --repo NAME` and the user's yes), and migrate the
   source when one exists, reporting it as a mapping; when none exists,
   keep the line, and the report names it with the linkage warning from
   the artifact-copy rule in `references/from-and-registry-rules.md`.
@@ -225,6 +255,11 @@ cannot reach the package host, ask the user for their package proxy
 (`references/package-translation.md`).
 
 ### 9. Gate the FROMs
+
+First read every FROM in the migrated file and confirm that each
+`cgr.dev/chainguard` reference is one the user approved in this run. The
+gate below accepts any `cgr.dev/*` reference, so it does not check the
+image source order (hard rule 9).
 
 Run `scripts/check-from-oracle.sh` on the migrated file with the captured
 platform, target, build args, build contexts, and mirror, for example:
@@ -306,9 +341,17 @@ reference file carries the detail; the one-line forms:
    or are dropped with a warning
    (`references/from-and-registry-rules.md` documents the one deliberate
    deviation from Guardener here).
+9. **Free images last, and only on a yes**: take every image from the
+   mirror first, then `cgr.dev/<organization>`, then a free
+   `cgr.dev/chainguard` image only after you ask the user and the user
+   says yes. With no user to ask, stop and report the image as missing.
+   The step-9 gate does not check this
+   (`references/from-and-registry-rules.md`, Image source order).
 
 When running unattended with no user to ask, prefer any real migration path
-over keeping the original image — but the trust gate (step 2) and the swap
+over keeping the original image, except for image sources: never write a
+free `cgr.dev/chainguard` image without the user's yes (hard rule 9). The
+trust gate (step 2) and the swap
 confirmation (step 11) still require a human; without one, stop at the
 report instead of swapping files.
 

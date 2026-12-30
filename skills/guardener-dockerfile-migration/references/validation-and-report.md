@@ -235,11 +235,17 @@ only on the user's confirmation.
 
 Write `migration-report.md` with these sections: Summary, Layer-by-Layer
 Changes (with the reason for each change), Package Changes, Config
-Differences, Functional Tests, Warnings, and What Was Not Tested. When an
-organization registry or mirror is in play, Warnings carries one sentence
-per image that fell back to the public `cgr.dev/chainguard` catalog, naming
-the image and the reason (for example: ruby is not in your org, so the
-public `cgr.dev/chainguard/ruby` was used).
+Differences, Functional Tests, Warnings, and What Was Not Tested.
+
+Warnings carries an Image sources line that names the source of every
+image: the mirror, the organization registry, or the free public catalog
+(`references/from-and-registry-rules.md`, Image source order). For every
+image that did not come from the first source in the order, give the
+reason, one sentence per image (for example: static is not on
+my-corp.example.io/chainguard-remote or in cgr.dev/example-org, so the free
+`cgr.dev/chainguard/static` was used after the user said yes). When the run
+had no mirror, say so once. Name here too any image that was missing from
+every source the run was allowed to use, with the sources checked.
 
 Warnings also carries a Resolved digests line: for every FROM that names a
 registry image (`scratch` and stage aliases have no digest), the digest it
@@ -313,6 +319,10 @@ A condensed real example:
 
 ## Warnings
 
+- Image sources: python (build and runtime stages) from the free public
+  catalog, cgr.dev/chainguard. The run had no mirror and the identity has
+  no organization, so the user was asked and approved
+  cgr.dev/chainguard/python:latest-dev and cgr.dev/chainguard/python:latest.
 - Proposal, not applied: run as a non-root user. Removing USER 0:0 makes the
   image run as the python image's UID 65532, which needs /app readable by
   that UID. Ask for this in a follow-up run.
