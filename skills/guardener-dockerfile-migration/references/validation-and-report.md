@@ -82,9 +82,10 @@ Compare these fields between the original and migrated final images, from
   because a lost HEALTHCHECK silently disables orchestrator health gating.
 
 Every intentional difference gets a sentence in the report: a PATH that now
-includes the Chainguard interpreter directory, a User that changed from root
-to 65532, an Env the base no longer sets. An unexplained difference is
-unfinished work, not a footnote.
+includes the Chainguard interpreter directory, an Env the base no longer
+sets. An unexplained difference is unfinished work, not a footnote. A
+changed User is intentional only when the user confirmed it
+(`references/users-entrypoints-paths.md`).
 
 ## Functional tests
 
@@ -217,7 +218,8 @@ not pinned: original unpinned and no opt-in). A condensed real example:
 
 ## Config Differences
 
-- User: "" -> 65532 (intentional: Chainguard image is non-root)
+- User: "" -> "0:0" (same user: the original runs as root, so the runtime
+  stage sets USER 0:0)
 - Env PATH: gained /usr/share/python/bin (interpreter location in the new base)
 - Cmd: unchanged ["python", "app.py"]; verified against the image ENTRYPOINT
 
@@ -231,6 +233,9 @@ not pinned: original unpinned and no opt-in). A condensed real example:
 
 ## Warnings
 
+- Proposal, not applied: run as a non-root user. Removing USER 0:0 makes the
+  image run as the python image's UID 65532, which needs /app readable by
+  that UID. Ask for this in a follow-up run.
 - Original was not digest-pinned, so the migration is not digest-pinned.
 - Resolved digests:
   cgr.dev/chainguard/python:latest-dev@sha256:df9eb3812f118b33f8fd0bafb7efa0112d6a0810b40b2707337a4c432845f7b4
