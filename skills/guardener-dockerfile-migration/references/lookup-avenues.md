@@ -101,10 +101,14 @@ mirror for `cgr.dev`.
 
 ### The registries the machine is signed in to
 
-Print the names under `auths` and `credHelpers` in Docker's client
-configuration, and in Podman's when that file exists:
+Docker's client configuration is `config.json` in the folder that the
+`DOCKER_CONFIG` variable names, or in `~/.docker` when the variable is not
+set. Some build hosts and CI runners set it, so check the variable before
+you choose the path. Then print the names under `auths` and `credHelpers`,
+and do the same for Podman's file when it exists:
 
 ```sh
+printenv DOCKER_CONFIG
 jq -r '(.auths // {}) + (.credHelpers // {}) | keys[]' "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
 jq -r '(.auths // {}) + (.credHelpers // {}) | keys[]' "$HOME/.config/containers/auth.json"   # Linux: "$XDG_RUNTIME_DIR/containers/auth.json"
 ```
