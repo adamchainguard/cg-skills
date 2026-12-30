@@ -43,7 +43,7 @@ Copy this checklist into your reply and tick items as you complete them:
 - [ ] 8. Build failures fixed with the playbook (or none occurred)
 - [ ] 9. FROM gate passed; stage-end USER verified
 - [ ] 10. Final validation gate passed (or run marked unverified)
-- [ ] 11. Report written; outputs delivered; swap only on confirmation
+- [ ] 11. Report written; outputs delivered and kept out of the image; swap only on confirmation
 ```
 
 ## The workflow
@@ -255,6 +255,11 @@ beside `Dockerfile.chainguard` with the same rules, so the delivered pair
 builds with the same exclusions the original did. If step 10 did not pass,
 copy the report and `Dockerfile.chainguard.unverified` instead, say plainly
 why, and do not offer a swap.
+
+Delivery puts these files inside the build context, so a Dockerfile that
+copies its whole directory copies them into the image. Before you copy
+anything beside the original, follow Delivered files and the image in
+`references/validation-and-report.md`.
 
 ## Hard rules
 

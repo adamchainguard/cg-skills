@@ -9,6 +9,7 @@
 - [Functional tests](#functional-tests)
 - [Timeouts and cleanup](#timeouts-and-cleanup)
 - [Outcomes: verified and unverified](#outcomes-verified-and-unverified)
+- [Delivered files and the image](#delivered-files-and-the-image)
 - [Report format, with a worked example](#report-format-with-a-worked-example)
 
 ## Per-layer verification
@@ -163,6 +164,72 @@ confirmation, keeping the original as a backup file.
 or why validation could not run, and do not offer a swap. Guardener marks
 such a run failed; so does this skill. The suffix marks the file as
 unverified for anyone who finds it later.
+
+## Delivered files and the image
+
+The working directory keeps the evolving files out of the build context
+(SKILL.md step 5). Delivery puts `Dockerfile.chainguard` or
+`Dockerfile.chainguard.unverified`, and `migration-report.md`, into it. A
+Dockerfile that copies its whole directory then copies those files into the
+image, and an image that serves that directory over HTTP serves them too.
+
+Do this in both outcomes, as part of delivery:
+
+1. **Check whether the build copies them.** Read every COPY and ADD in the
+   migrated Dockerfile that takes its source from the build context (no
+   `--from`). The build copies the delivered files when a source is `.`,
+   the directory they land in, or a parent of it: `COPY . .`,
+   `ADD . /var/www/app`, `COPY ./src/app/ ./`. If no source is, deliver and
+   skip the rest of this section.
+2. **Deliver an ignore file for the migrated Dockerfile.** Name it after
+   the delivered file: `Dockerfile.chainguard.dockerignore`, or
+   `Dockerfile.chainguard.unverified.dockerignore`. Start it with the rules
+   the original build used: the original's own `<name>.dockerignore` when it
+   has one, otherwise the context's `.dockerignore`, otherwise nothing. Then
+   add:
+
+   ```
+   # Files the migration wrote beside the Dockerfile
+   **/Dockerfile.chainguard*
+   **/migration-report.md
+   ```
+
+   BuildKit reads this file ahead of the context's `.dockerignore` when the
+   build passes the delivered file with `-f`, so you do not edit the
+   repository's own ignore file.
+3. **Build the delivered file where it landed**, when the gate passed. Use
+   the captured invocation with `-f` set to the delivered path, under the
+   build bound. The ignore file leaves the context as the gate's build saw
+   it, so Docker reuses the cached layers. Then list the image's files
+   without running it, and confirm that no delivered name is among them:
+
+   ```sh
+   timeout -k 30 1200 docker build -t migr-$RUN_ID-landed -f <delivered path> <captured flags> <context> > "$workdir/landed-build.log" 2>&1
+   docker create --name migr-$RUN_ID-landed migr-$RUN_ID-landed placeholder-never-run
+   timeout -k 30 600 docker export migr-$RUN_ID-landed | tar -tf - | grep -E 'Dockerfile\.chainguard|migration-report\.md'
+   docker rm -f migr-$RUN_ID-landed >/dev/null 2>&1 || true
+   ```
+
+   No output from `grep` passes. Record
+   `[PASS] delivered file builds in place, and the image holds none of the delivered files`
+   under Functional Tests. If the build fails or `grep` lists a name, the
+   delivered pair is not what the gate verified. Correct the ignore file and
+   build again. If a name is still listed, rename the delivered file to
+   `Dockerfile.chainguard.unverified`, give that reason first in the report,
+   and withdraw the swap offer.
+4. **Tell the user about the original build.** The delivered ignore file
+   covers builds of the migrated file only. A build of the original
+   Dockerfile reads the repository's own ignore file, and copies the
+   delivered files into its image until that file excludes them. Say so, and
+   offer to add the two lines from item 2 to it. Add them only when the user
+   agrees. Running unattended, make the two lines and the reason the first
+   entry under Warnings.
+
+After a swap, the report and the backup of the original sit in the build
+context, and the original's ignore file decides whether the build copies
+them. When you offer the swap, say that it also deletes the delivered ignore
+file and adds those two names to the ignore file the build uses. Do both
+only on the user's confirmation.
 
 ## Report format, with a worked example
 
