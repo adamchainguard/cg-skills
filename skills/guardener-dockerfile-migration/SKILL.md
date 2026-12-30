@@ -218,7 +218,11 @@ Details, including what not to build for: `references/validation-and-report.md`.
 
 Use `references/build-fix-playbook.md`: read the error and its surrounding
 log, apply the matching fix, rebuild. A pull or auth failure is reported to
-the user — it is never solved by switching to another registry.
+the user — it is never solved by switching to another registry. For a
+refused sign-in, give the user the sign-in command
+(`references/from-and-registry-rules.md`, The FROM allowlist). When `apk`
+cannot reach the package host, ask the user for their package proxy
+(`references/package-translation.md`).
 
 ### 9. Gate the FROMs
 

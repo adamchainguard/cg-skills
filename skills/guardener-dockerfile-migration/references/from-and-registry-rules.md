@@ -59,6 +59,29 @@ If a pull from an allowed source fails (auth, network, proxy, cache), report
 the underlying error to the user and stop. A failed pull is an environment
 problem for the user to fix, never a license to change registries.
 
+When the error is a refused sign-in (`unauthorized`, `denied`,
+`authentication required`, `no basic auth credentials`), Docker is not signed
+in to that registry. Give the user the sign-in command for the host and ask
+them to run it. Do not read, request or pass a credential yourself
+(credential rule, SKILL.md step 3).
+
+- `cgr.dev`: `chainctl auth configure-docker`
+- `<account>.dkr.ecr.<region>.amazonaws.com`:
+  `aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin <host>`
+- `<name>.azurecr.io`: `az acr login --name <name>`
+- `<region>-docker.pkg.dev`: `gcloud auth configure-docker <host>`
+- Any other host, such as Artifactory, Nexus, Harbor or Cloudsmith:
+  `docker login <host>`, with the token that registry issues for Docker.
+
+When the user says they have signed in, run the failed command again and
+carry on. Running unattended, report the command and stop.
+
+A company registry also holds a credential of its own for cgr.dev. When that
+credential is missing or expired, some registries answer `manifest unknown`
+or `not found` for an image they are set up to carry. When the mirror lacks
+an image that the organization's catalog has, say so in Warnings and name
+the mirror's credential for cgr.dev as a possible cause.
+
 `ARG` defaults declared before the first FROM are expanded when checking
 (`ARG BASE=cgr.dev/chainguard/python:latest-dev` then `FROM ${BASE}` is fine).
 A FROM with an unresolved variable fails the check — `FROM $BASE` with no
