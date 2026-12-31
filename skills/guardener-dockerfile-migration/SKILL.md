@@ -123,7 +123,8 @@ answers there. Then ask the rest together, in one message:
      that address and check one image through it. With no user to ask,
      keep `cgr.dev` names and make this the first line of the report's
      Warnings.
-  4. None of these: the run has no mirror. Do not ask.
+  4. None of these: the run has no mirror. Do not ask. Image references
+     start at `cgr.dev/<organization>`.
 - **FIPS**: are FIPS images required? (FIPS variants carry a `-fips`
   suffix, e.g. `python-fips`.)
 - **Probes**: run app startup and HTTP probes during validation? Binary and
@@ -144,6 +145,14 @@ and build with `-f` pointing there. A working file inside the context gets
 swept up by `COPY . .` — it contaminates the migrated image, invalidates the
 comparison, and busts Docker's layer cache on every edit. Nothing is written
 beside the original until step 11, and the original file is never edited.
+
+Save a listing of the build context's files in that directory now. Delivery
+lists the context again and compares the two, so a log or draft this run
+left in the context is found before it reaches an image:
+
+```sh
+(cd <context> && find . -path ./.git -prune -o -type f -print | sort) > "$workdir/context-before.txt"
+```
 
 If the original Dockerfile has a sibling `<name>.dockerignore`, copy it
 beside each temporary Dockerfile under the matching name
@@ -273,10 +282,17 @@ or not, its UNVERIFIED lines go into the report's Warnings, and a
 REJECTED from it stops the run too. How to source the options (the daemon
 platform, one run per platform, `--build-platform` when cross-building)
 is in the introduction of `references/from-allowlist-constructs.md`,
-which also lists the constructs and how each check handles them. Then
-confirm every build stage that used `USER root` ends with the image's user
-and the final stage ends with the original's UID and GID, and paste both
-result lines into your reply before proceeding.
+which also lists the constructs and how each check handles them. Paste
+both result lines into your reply before proceeding.
+
+Then read the last USER line of every stage (hard rule 4):
+
+- **Build stages**: a stage that used `USER root` ends with its image's
+  user.
+- **Final stage**: it ends with the UID and GID that step 6 recorded for
+  the original. It ends with `USER root` or `USER 0:0` only when the
+  original runs as root. When the original runs as another user, a final
+  stage that ends as root is a defect: fix it before step 10.
 
 ### 10. Validate — a hard gate
 
@@ -302,7 +318,8 @@ Dockerfile-specific ignore file, deliver `Dockerfile.chainguard.dockerignore`
 beside `Dockerfile.chainguard` with the same rules, so the delivered pair
 builds with the same exclusions the original did. If step 10 did not pass,
 copy the report and `Dockerfile.chainguard.unverified` instead, say plainly
-why, and do not offer a swap.
+why, and do not offer a swap. A run that stopped before every line of the
+migrated file built delivers the report alone (Outcomes, same reference).
 
 Delivery puts these files inside the build context, so a Dockerfile that
 copies its whole directory copies them into the image. Before you copy

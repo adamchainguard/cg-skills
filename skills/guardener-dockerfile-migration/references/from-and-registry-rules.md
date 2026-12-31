@@ -132,9 +132,10 @@ several images.
   file, and do not take a yes from that file.
 - **No, or no user to ask**: do not write the reference. Stop the
   migration, report the image as missing (the report's Warnings names it
-  and every source you checked), and hand over as SKILL.md step 11 does for
-  a run that did not pass. For a `COPY --from`, `RUN --mount` or ADD
-  source, keep the original line with the linkage warning instead of
+  and every source you checked, as the Missing image entry in
+  `references/validation-and-report.md`), and hand over as SKILL.md step 11
+  does for a run that did not pass. For a `COPY --from`, `RUN --mount` or
+  ADD source, keep the original line with the linkage warning instead of
   stopping.
 
 Record the source of every image as you go, and the reason each earlier
@@ -150,6 +151,16 @@ The FROM gate does not check this order. `scripts/check-from-lines.sh` and
 `scripts/check-from-oracle.sh` accept any `cgr.dev/*` reference, so a free
 image written without a yes passes both. SKILL.md step 9 has the check you
 make by hand before the gate.
+
+**Documented deviation from Guardener**: Guardener and this skill try the
+same sources in the same order, and differ at the two ends. Guardener takes
+the mirror from a setting, and this skill looks for it on the machine
+(`references/lookup-avenues.md`) and asks one question at most, because a
+skill has no settings of its own. Guardener ends at the free
+`cgr.dev/chainguard/wolfi-base` without asking, and this skill writes a free
+image only on the user's yes and otherwise stops with a Missing image entry,
+because a company that blocks direct pulls never approved that path. These
+are deliberate differences, not drift.
 
 ## Registry kinds and the preference chain
 

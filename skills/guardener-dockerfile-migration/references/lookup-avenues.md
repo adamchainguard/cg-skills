@@ -68,6 +68,10 @@ is a failed lookup: stop and report the error.
 
 The clarify step settles whether the company pulls Chainguard images through
 its own registry, and asks the user only when the evidence here runs out.
+The answer is source 1 of the image source order
+(`references/from-and-registry-rules.md`). That section lists every source
+by priority: the company registry, then `cgr.dev/<organization>`, then a
+free `cgr.dev/chainguard` image on the user's yes.
 Work through the subsections in order and stop at the first that gives an
 answer. The commands below print names and addresses only. They are the
 only way you open the clients' settings files. Do not `cat` one, do not read

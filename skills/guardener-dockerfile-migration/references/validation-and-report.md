@@ -8,7 +8,7 @@
 - [Image config comparison](#image-config-comparison)
 - [Functional tests](#functional-tests)
 - [Timeouts and cleanup](#timeouts-and-cleanup)
-- [Outcomes: verified and unverified](#outcomes-verified-and-unverified)
+- [Outcomes: verified, unverified and stopped](#outcomes-verified-unverified-and-stopped)
 - [Delivered files and the image](#delivered-files-and-the-image)
 - [Report format, with a worked example](#report-format-with-a-worked-example)
 
@@ -152,18 +152,47 @@ A build stuck on one step, or a container that ignores `--help` and serves
 forever, would otherwise hang the run; the bounds convert a hang into a
 reported failure (`timeout` exits 124).
 
-## Outcomes: verified and unverified
+## Outcomes: verified, unverified and stopped
+
+A run ends in one of three outcomes. Each delivers these files beside the
+original Dockerfile. The only other file a run delivers is the ignore file
+that Delivered files and the image calls for:
+
+| Outcome | Dockerfile | Report | Swap offered |
+|---|---|---|---|
+| Gate passed | `Dockerfile.chainguard` | `migration-report.md` | Yes |
+| Every line built, and the gate failed or could not run | `Dockerfile.chainguard.unverified` | `migration-report.md` | No |
+| Stopped before every line built | None | `migration-report.md` | No |
 
 **Gate passed**: copy `migration-report.md` and `Dockerfile.chainguard` from
 the working directory to sit beside the original Dockerfile. Offer — do not
 perform — a swap of the original, and only swap on the user's explicit
 confirmation, keeping the original as a backup file.
 
-**Gate failed, or could not run**: copy the report and the draft as
+**Gate failed, or could not run**: every line of the migrated file built,
+and step 10 failed or could not run. Copy the report and the draft as
 `Dockerfile.chainguard.unverified` instead. Say plainly which checks failed
 or why validation could not run, and do not offer a swap. Guardener marks
 such a run failed; so does this skill. The suffix marks the file as
 unverified for anyone who finds it later.
+
+**Stopped before every line built** (an image missing from every allowed
+source, a refused sign-in, a build that nobody could fix, a question nobody
+answered): copy the report alone and write no Dockerfile. A file that holds
+a line no build tested breaks hard rule 3. Layer-by-Layer Changes gives the
+planned file so far, with each line that never built marked `NOT BUILT`.
+Say what lets the run go ahead. A run that stops in steps 1 to 3
+(preflight, the trust gate, a baseline that does not build) has nothing to
+report on: it writes no file and gives the reason in its reply.
+
+The report is the only error record. In the second and third outcomes:
+
+- The Summary's Status line reads `unverified` or `stopped`, with the reason
+  and the step the run reached.
+- Functional Tests lists every check that ran, and a failed check is a
+  `[FAIL]` line with the command and the output that failed it.
+- Warnings ends with the path of the working directory, which keeps the
+  build logs, and the image tags the run left behind.
 
 ## Delivered files and the image
 
@@ -173,7 +202,25 @@ The working directory keeps the evolving files out of the build context
 Dockerfile that copies its whole directory then copies those files into the
 image, and an image that serves that directory over HTTP serves them too.
 
-Do this in both outcomes, as part of delivery:
+The ignore file below names the delivered files only, so first confirm that
+the run left nothing else in the context. Step 5 saved a listing of it. In
+every outcome that reached step 5, before you copy anything, list it again
+and print the files that are new:
+
+```sh
+(cd <context> && find . -path ./.git -prune -o -type f -print | sort) > "$workdir/context-after.txt"
+comm -13 "$workdir/context-before.txt" "$workdir/context-after.txt"
+```
+
+No output passes. Move a file this run wrote (a log, a draft, an archive)
+to the working directory and list again. Leave a file the run did not
+write, and name it under Warnings. Record
+`[PASS] the run left no working file in the build context` under Functional
+Tests.
+
+Then do this as part of delivery, in the two outcomes that deliver a
+Dockerfile. A stopped run delivers the report alone: read the original's
+COPY and ADD lines in item 1, skip items 2 and 3, and do item 4.
 
 1. **Check whether the build copies them.** Read every COPY and ADD in the
    migrated Dockerfile that takes its source from the build context (no
@@ -244,8 +291,21 @@ image that did not come from the first source in the order, give the
 reason, one sentence per image (for example: static is not on
 my-corp.example.io/chainguard-remote or in cgr.dev/example-org, so the free
 `cgr.dev/chainguard/static` was used after the user said yes). When the run
-had no mirror, say so once. Name here too any image that was missing from
-every source the run was allowed to use, with the sources checked.
+had no mirror, say so once.
+
+When an image was missing from every source the run was allowed to use,
+Warnings carries one Missing image entry for it, in this form, and your
+reply repeats the entry. It tells the reader which image to ask for:
+
+```markdown
+- Missing image: python, to replace python:3.12-slim (stage 1).
+  - Checked: my-corp.example.io/chainguard-remote (absent), cgr.dev/example-org (absent).
+  - Free image: cgr.dev/chainguard/python:latest exists. Not used: nobody answered the question.
+  - To go ahead: ask your organization's administrator to add python to cgr.dev/example-org, then run the migration again.
+```
+
+The Free image line reads `none` when the public catalog lacks the image
+too, and `Not used: the user said no` after a no.
 
 Warnings also carries a Resolved digests line: for every FROM that names a
 registry image (`scratch` and stage aliases have no digest), the digest it
